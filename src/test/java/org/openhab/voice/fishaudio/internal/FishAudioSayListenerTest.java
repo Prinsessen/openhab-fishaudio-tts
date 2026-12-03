@@ -82,4 +82,22 @@ public class FishAudioSayListenerTest {
         verify(vm, timeout(2000).times(1)).say("hi", "fishaudio:hal9000", "s", new PercentType(45));
         verify(vm, never()).say(eq("no"), any(), any(), any());
     }
+
+    /** 2026-12-03: two clips went silent (Playbar 20:10, bedroom 20:56) and the log could not tell where - every say logs its time. */
+    @Test
+    public void everySayIsTimed() throws Exception {
+        VoiceManager vm = mock(VoiceManager.class);
+        doAnswer(inv -> {
+            Thread.sleep(300);
+            return null;
+        }).when(vm).say(any(), any(), any(), any());
+        FishAudioSayListener l = new FishAudioSayListener(vm, "FishAudio_Say", null);
+        assertEquals(-1, l.lastSayMillis());
+        l.receive(ItemEventFactory.createCommandEvent("FishAudio_Say", new StringType("{\"text\": \"hi\", \"sink\": \"s\"}")));
+        long deadline = System.currentTimeMillis() + 3000;
+        while (l.lastSayMillis() < 0 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        assertTrue(l.lastSayMillis() >= 300, "the say took at least 300 ms: " + l.lastSayMillis());
+    }
 }
