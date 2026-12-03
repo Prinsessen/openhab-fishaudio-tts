@@ -157,14 +157,19 @@ public class FishAudioTTSService extends AbstractCachedTTSService {
             return new ByteArrayAudioStream(google(trimmed, v.getLanguage()), requestedFormat);
         }
         reloadSecretsIfChanged();
+        long t0 = System.nanoTime();
         try {
-            return new ByteArrayAudioStream(fish(trimmed, v), requestedFormat);
+            byte[] mp3 = fish(trimmed, v);
+            // 2026-12-03: is a slow clip the voice or the speaker? This line is the voice; "said on ... in ... ms" the whole
+            logger.info("fish.audio: {} ms, {} bytes for {} characters", (System.nanoTime() - t0) / 1_000_000, mp3.length,
+                    trimmed.length());
+            return new ByteArrayAudioStream(mp3, requestedFormat);
         } catch (TTSException e) {
             if (!config.fallbackGoogle) {
                 throw e;
             }
-            logger.warn("fish.audio failed ({}) - speaking through Google Translate ({}) instead", e.getMessage(),
-                    config.fallbackLanguage);
+            logger.warn("fish.audio failed after {} ms ({}) - speaking through Google Translate ({}) instead",
+                    (System.nanoTime() - t0) / 1_000_000, e.getMessage(), config.fallbackLanguage);
             return new ByteArrayAudioStream(google(trimmed, config.fallbackLanguage), requestedFormat);
         }
     }

@@ -184,14 +184,28 @@ public class FishAudioSayListener implements EventSubscriber {
         worker.execute(() -> say(req));
     }
 
+    private volatile long lastSayMillis = -1;
+
+    /** How long the last say took (voice + sink) in ms, -1 before the first; for the log and the test. */
+    long lastSayMillis() {
+        return lastSayMillis;
+    }
+
     private void say(SayRequest req) {
         SinkGuard g = guardOn ? guard : null;
         SinkGuard.Before before = g != null ? g.before(req.sink()) : null;
+        long t0 = System.nanoTime();
         try {
             voiceManager.say(req.text(), req.voice(), req.sink(), req.volume());
-            logger.debug("said on {} with {}: {}", req.sink(), req.voice(), req.text());
+            lastSayMillis = (System.nanoTime() - t0) / 1_000_000;
+            // INFO since 2026-12-03 (two silent clips the log could not place): the time covers the voice (fish.audio, or
+            // openHAB's TTS cache) AND the sink (the Sonos binding loading and playing the clip); the voice's own time is
+            // the "fish.audio: ... ms" line just before, absent when the clip came from the cache
+            logger.info("said on {} in {} ms", req.sink(), lastSayMillis);
         } catch (RuntimeException ex) {
-            logger.warn("could not say '{}' on {} with {}: {}", req.text(), req.sink(), req.voice(), ex.getMessage());
+            lastSayMillis = (System.nanoTime() - t0) / 1_000_000;
+            logger.warn("could not say '{}' on {} with {} ({} ms): {}", req.text(), req.sink(), req.voice(), lastSayMillis,
+                    ex.getMessage());
         }
         if (g != null && before != null && !before.nothing()) {
             try {
